@@ -211,7 +211,7 @@ def soccer_standings(lg, comp):
             s = {x["name"]: x for x in en["stats"]}
             v = lambda n: int(s[n]["value"]) if n in s and s[n].get("value") is not None else 0
             rows.append({"team": k, "pos": v("rank"), "pj": v("gamesPlayed"), "g": v("wins"), "e": v("ties"), "p": v("losses"),
-                         "dg": v("pointDifferential"), "pts": v("points"), "note": (en.get("note") or {}).get("description")})
+                         "gf": v("pointsFor"), "gc": v("pointsAgainst"), "dg": v("pointDifferential"), "pts": v("points"), "note": (en.get("note") or {}).get("description")})
         rows.sort(key=lambda r: r["pos"] or 99)
         groups.append({"name": "" if len(kids) == 1 else ch.get("name"), "rows": rows})
     STANDINGS[comp] = {"kind": "futbol", "groups": groups}
@@ -238,12 +238,13 @@ def build_extra():
             for side in ("local", "road"):
                 c = g[side]["club"]
                 k = team(f"ec:{c['code']}", c["name"], c.get("tvCode"), c.get("abbreviatedName") or c.get("editorialName"), (c.get("images") or {}).get("crest"), force_logo=True)
-                tabs.setdefault(grp, {}).setdefault(k, {"team": k, "w": 0, "l": 0, "dif": 0})
+                tabs.setdefault(grp, {}).setdefault(k, {"team": k, "w": 0, "l": 0, "dif": 0, "pf": 0, "pc": 0})
             if not g["played"]: continue
             hk, ak = f"ec:{g['local']['club']['code']}", f"ec:{g['road']['club']['code']}"
             hs, as_ = g["local"]["score"], g["road"]["score"]
             H, A = tabs[grp][hk], tabs[grp][ak]
             H["dif"] += hs - as_; A["dif"] += as_ - hs
+            H["pf"] += hs; H["pc"] += as_; A["pf"] += as_; A["pc"] += hs
             if hs > as_: H["w"] += 1; A["l"] += 1
             else: A["w"] += 1; H["l"] += 1
         groups = []
@@ -312,7 +313,10 @@ def build_nba():
             s = {x["name"]: x for x in en["stats"]}
             rows.append({"team": k, "w": int(s["wins"]["value"]), "l": int(s["losses"]["value"]),
                          "pct": s["winPercent"]["displayValue"], "gb": s.get("gamesBehind", {}).get("displayValue"),
-                         "streak": s.get("streak", {}).get("displayValue"), "seed": int(s.get("playoffSeed", {}).get("value", 0) or 0)})
+                         "streak": s.get("streak", {}).get("displayValue"), "seed": int(s.get("playoffSeed", {}).get("value", 0) or 0),
+                         "pf": s.get("avgPointsFor", {}).get("value"), "pc": s.get("avgPointsAgainst", {}).get("value"),
+                         "home": s.get("Home", {}).get("displayValue"), "away": s.get("Road", {}).get("displayValue"),
+                         "conf": s.get("vs. Conf.", {}).get("displayValue"), "l10": s.get("Last Ten Games", {}).get("displayValue")})
         rows.sort(key=lambda r: (r["seed"] or 99, -r["w"]))
         groups.append({"name": conf["name"].replace("Eastern Conference", "Conferencia Este").replace("Western Conference", "Conferencia Oeste"), "rows": rows})
     groups.sort(key=lambda g: 0 if "Este" in g["name"] else 1)
@@ -495,7 +499,9 @@ def build_el():
     for t in (st or {}).get("teams", []):
         c = t["club"]
         k = team(f"el:{c['code']}", c["name"], c.get("tvCode"), c.get("abbreviatedName") or c.get("editorialName"))
-        rows.append({"team": k, "pos": t["position"], "w": t["gamesWon"], "l": t["gamesLost"], "dif": t["pointsDifference"]})
+        rows.append({"team": k, "pos": t["position"], "w": t["gamesWon"], "l": t["gamesLost"], "dif": t["pointsDifference"],
+                     "pj": t.get("gamesPlayed"), "pf": t.get("pointsFor"), "pc": t.get("pointsAgainst"), "home": t.get("homeRecord"), "away": t.get("awayRecord"),
+                     "l10": t.get("lastTenRecord"), "f5": ["V" if x == "W" else "D" for x in t.get("last5Form") or []]})
     STANDINGS["el"] = {"kind": "basket", "groups": [{"name": f"Jornada {rnd}", "rows": rows}], "zones": [(1, 6, "playoff"), (7, 10, "playin")]}
     # players
     ps = fetch(f"https://feeds.incrowdsports.com/provider/euroleague-feeds/v3/competitions/E/statistics/players/traditional?seasonMode=Single&seasonCode=E{cur}&statisticMode=perGame&limit=500")
@@ -595,7 +601,7 @@ def build_acb():
         else: a["w"] += 1; h["l"] += 1
     rows = sorted(tab.values(), key=lambda r: (-r["w"], r["l"], -(r["pf"] - r["pc"])))
     for i, r in enumerate(rows): r["pos"] = i + 1; r["dif"] = r["pf"] - r["pc"]
-    STANDINGS["acb"] = {"kind": "basket", "groups": [{"name": "", "rows": [{k: r[k] for k in ("team", "pos", "w", "l", "dif")} for r in rows]}], "zones": [(1, 8, "playoff"), (17, 18, "descenso")]}
+    STANDINGS["acb"] = {"kind": "basket", "groups": [{"name": "", "rows": [{k: r[k] for k in ("team", "pos", "w", "l", "dif", "pf", "pc")} for r in rows]}], "zones": [(1, 8, "playoff"), (17, 18, "descenso")]}
     # players: team stats pages
     slugs = {}
     for a in s.select('a[href*="/es/liga/equipos/"]'):

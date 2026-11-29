@@ -59,7 +59,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html { background: var(--bg); }
-body { background: var(--bg); color: var(--label); font-family: var(--font); font-size: 17px; line-height: 1.29; letter-spacing: -.01em; -webkit-font-smoothing: antialiased; overscroll-behavior-y: none; }
+body { background: var(--bg); color: var(--label); font-family: var(--font); font-size: 17px; line-height: 1.29; letter-spacing: -.01em; -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
 body.locked { overflow: hidden; }
 button, a, label, .cap, .segc { touch-action: manipulation; }
 button, .tabbar, .topbar, .segc, .handle { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -82,7 +82,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .navbtn.text { padding: 0 4px; }
 
 /* pages */
-#pages { padding-top: calc(env(safe-area-inset-top, 0px) + 44px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); touch-action: pan-y; min-height: 100vh; min-height: 100dvh; }
+#pages { padding-top: calc(env(safe-area-inset-top, 0px) + 44px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); min-height: 100vh; min-height: 100dvh; }
 .page-anim { animation: pagein .28s cubic-bezier(.2, .8, .2, 1); }
 .page-anim.from-left { animation-name: pagein-l; }
 @keyframes pagein { from { opacity: .4; transform: translateX(28px); } to { opacity: 1; transform: none; } }
@@ -180,6 +180,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .cell .chev { width: 8px; height: 13px; color: var(--label-3); flex: none; }
 button.cell:active, a.cell:active, label.cell:active { background: linear-gradient(var(--fill), var(--fill)), var(--cell); }
 .sheet button.cell:active, .sheet a.cell:active { background: var(--fill); }
+.cell .open { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; margin: -11px 0; padding: 11px 0; }
+.cell .open:active { opacity: .5; }
 .icon-sq { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; color: #fff; flex: none; background: var(--c, var(--gray)); }
 .icon-sq svg { width: 19px; height: 19px; }
 .icon-sq.lg { width: 40px; height: 40px; border-radius: 10px; }
@@ -225,7 +227,25 @@ button.cell:active, a.cell:active, label.cell:active { background: linear-gradie
 .tbl td.strong { font-weight: 600; }
 .tbl .jn { color: var(--label-2); font-size: 13px; width: 20px; display: inline-block; text-align: right; }
 .tblwrap { overflow-x: auto; overscroll-behavior-x: contain; }
-@media (max-width: 520px) { .hide-sm { display: none; } }
+.tbl.full { font-size: 14px; border-collapse: separate; border-spacing: 0; }
+.tbl.full th, .tbl.full td { padding-left: 4px; padding-right: 4px; letter-spacing: -.02em; }
+.tbl.full th { font-size: 11px; }
+.tbl.full.wide th, .tbl.full.wide td { padding-left: 8px; padding-right: 8px; }
+.tbl.full th:last-child, .tbl.full td:last-child { padding-right: 12px; }
+.tbl.full th { padding-top: 10px; }
+.tbl.full .tm { position: sticky; left: 0; z-index: 1; background: var(--cell); padding: 0 2px 0 0 !important; text-align: left; }
+.tbl.full th.tm { padding-left: 12px !important; min-width: 136px; }
+.tbl.full.wide th.tm { min-width: 146px; }
+.tbl.full td.tm { max-width: 164px; }
+.tbl.full td.tm::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 0 2px 2px 0; background: var(--z, transparent); }
+.tbl.full .tm .who { gap: 6px; }
+.tbl.full .tm .ps { flex: none; width: 26px; padding-left: 8px; text-align: center; color: var(--label-2); }
+.tbl.full tr.mine td.tm { background: color-mix(in srgb, var(--tint) 9%, var(--cell)); }
+.tbl.full tr.mine:active td.tm { background: color-mix(in srgb, var(--tint) 20%, var(--cell)); }
+.tbl.full td.key { font-weight: 700; font-size: 15px; }
+.tbl.full .form i { width: 15px; height: 15px; font-size: 9px; border-radius: 4px; }
+.tblwrap.moved .tm { box-shadow: 8px 0 10px -8px rgba(0, 0, 0, .35), inset 0 .5px 0 var(--sep); }
+@media (max-width: 359px) { .tbl.full th.tm { min-width: 124px; } .tbl.full td.tm { max-width: 132px; } }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--label-2); margin: 10px 16px 0; }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .morebtn { color: var(--tint); font-size: 15px; padding: 12px 16px; width: 100%; text-align: left; box-shadow: inset 0 .5px 0 var(--sep); }
@@ -255,7 +275,7 @@ button.cell:active, a.cell:active, label.cell:active { background: linear-gradie
 .closex { position: relative; justify-self: end; width: 30px; height: 30px; border-radius: 50%; background: var(--fill); color: var(--label-2); display: grid; place-items: center; }
 .closex::after { content: ""; position: absolute; inset: -8px; }
 .closex svg { width: 12px; height: 12px; }
-.sheet-b { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 max(16px, env(safe-area-inset-left, 0px)) calc(env(safe-area-inset-bottom, 0px) + 32px) max(16px, env(safe-area-inset-right, 0px)); touch-action: pan-y; }
+.sheet-b { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 max(16px, env(safe-area-inset-left, 0px)) calc(env(safe-area-inset-bottom, 0px) + 32px) max(16px, env(safe-area-inset-right, 0px)); }
 .sheet .group, .sheet .card { background: var(--cell); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-appearance="light"]) .sheet .group, :root:not([data-theme="light"]):not([data-appearance="light"]) .sheet .card { background: var(--cell-2); } }
 :root[data-theme="dark"]:not([data-appearance="light"]) .sheet .group, :root[data-appearance="dark"] .sheet .group, :root[data-theme="dark"]:not([data-appearance="light"]) .sheet .card, :root[data-appearance="dark"] .sheet .card { background: var(--cell-2); }
@@ -343,7 +363,7 @@ button.kpi:active { background: var(--fill); }
 .form i.V { background: var(--green); } .form i.D { background: var(--red); } .form i.E { background: var(--gray); }
 
 /* push page */
-.push { position: fixed; inset: 0; z-index: 35; background: var(--bg); overflow-y: auto; transform: translateX(100%); transition: transform .35s cubic-bezier(.2, .9, .25, 1); touch-action: pan-y; overscroll-behavior: contain; }
+.push { position: fixed; inset: 0; z-index: 35; background: var(--bg); overflow-y: auto; transform: translateX(100%); transition: transform .35s cubic-bezier(.2, .9, .25, 1); overscroll-behavior: contain; }
 .push.open { transform: none; box-shadow: -8px 0 30px rgba(0, 0, 0, .12); }
 .push.dragging { transition: none; }
 .push .pbar-top { position: sticky; top: 0; z-index: 2; padding-top: env(safe-area-inset-top, 0px); background: var(--bar); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); box-shadow: 0 .5px 0 var(--sep); }
@@ -750,12 +770,12 @@ button.kpi:active { background: var(--fill); }
         ${state.editComps ? `<button class="editbtn minus" data-unfollow="${c}" aria-label="Dejar de seguir ${esc(compName(c))}">${IC.minus}</button>` : ""}
         ${compIcon(c)}<span class="body"><span style="min-width:0"><div class="ttl">${esc(compName(c))}</div><div class="sub">${esc(compSummary(c))}</div></span>
         ${state.editComps ? `<span class="handle" data-handle="${c}" aria-label="Reordenar">${IC.grip}</span>` : IC.chev}</span></${state.editComps ? "div" : "button"}></div>`).join("");
-    const restHtml = rest.map(c => `<div class="cell"><button class="editbtn plus" data-follow="${c}" aria-label="Seguir ${esc(compName(c))}">${IC.plus}</button>${compIcon(c)}<span class="body"><span style="min-width:0"><div class="ttl">${esc(compName(c))}</div><div class="sub">${esc(compSummary(c))}</div></span><button class="navbtn text" data-follow="${c}" style="font-size:15px;height:auto">Seguir</button></span></div>`).join("");
+    const restHtml = rest.map(c => `<div class="cell"><button class="editbtn plus" data-follow="${c}" aria-label="Seguir ${esc(compName(c))}">${IC.plus}</button><span class="body"><button class="open" data-comp-page="${c}">${compIcon(c)}<span style="min-width:0"><div class="ttl">${esc(compName(c))}</div><div class="sub">${esc(compSummary(c))}</div></span></button><button class="navbtn text" data-follow="${c}" style="font-size:15px">Seguir</button></span></div>`).join("");
     return `<h1 class="large">Competiciones</h1>
       <div class="lbl" style="margin-top:6px"><span>SIGUIENDO</span></div>
       <div class="group" id="followList">${folHtml || '<div class="empty">No sigues ninguna competición.</div>'}</div>
       <div class="foot">${state.editComps ? "Arrastra para cambiar el orden." : "Desliza a la izquierda para dejar de seguir. Toca Editar para ordenar."}</div>
-      ${rest.length ? `<div class="lbl" style="margin-top:26px"><span>AÑADIR</span></div><div class="group">${restHtml}</div>` : ""}`;
+      ${rest.length ? `<div class="lbl" style="margin-top:26px"><span>AÑADIR</span></div><div class="group">${restHtml}</div><div class="foot">Toca una para ver su clasificación sin seguirla.</div>` : ""}`;
   }
 
   // ---------- push pages (team / competition)
@@ -766,28 +786,27 @@ button.kpi:active { background: var(--fill); }
       if (c === "nba") return i < 6 ? "var(--green)" : i < 10 ? "var(--orange)" : "transparent";
       if (s.kind === "futbol") {
         const n = (note || "").toLowerCase();
+        if (/relegat|descenso/.test(n)) return "var(--red)";
         if (/champions|round of 16|octavos/.test(n)) return "var(--green)";
         if (/europa|conference|playoff|knockout/.test(n)) return "var(--orange)";
-        if (/relegation|descenso/.test(n)) return "var(--red)";
         return "transparent";
       }
       const z = zones.find(z => pos >= z[0] && pos <= z[1]);
       return z ? (z[2] === "playoff" ? "var(--green)" : z[2] === "playin" ? "var(--orange)" : "var(--red)") : "transparent";
     };
+    const has = k => s.groups.some(g => g.rows.some(x => x[k] != null));
+    const sg = v => { const n = parseFloat(String(v).replace(",", ".")); return v == null ? "" : n > 0 ? "+" + String(v).replace(/^\+/, "") : String(v); };
+    const f1 = v => Number(v).toFixed(1).replace(".", ",");
+    const streak = v => String(v || "").replace(/^W/, "V").replace(/^L/, "D");
+    const pj = x => x.pj != null ? x.pj : x.w + x.l;
+    // [cabecera, valor, clave]; la que decide el puesto va la primera para verla sin deslizar
+    const cols = (c === "nba" ? [["V", x => x.w, 1], ["D", x => x.l], ["%", x => x.pct], ["Dif.", x => x.gb], ["Casa", x => x.home, 0, "home"], ["Fuera", x => x.away, 0, "away"], ["Conf.", x => x.conf, 0, "conf"], ["Últ. 10", x => x.l10, 0, "l10"], ["Racha", x => streak(x.streak)], ["PF", x => f1(x.pf), 0, "pf"], ["PC", x => f1(x.pc), 0, "pc"], ["+/−", x => sg(f1(x.pf - x.pc)), 0, "pf"]]
+      : s.kind === "futbol" ? [["Pts", x => x.pts, 1], ["PJ", x => x.pj], ["G", x => x.g], ["E", x => x.e], ["P", x => x.p], ["GF", x => x.gf, 0, "gf"], ["GC", x => x.gc, 0, "gc"], ["DG", x => sg(x.dg)]]
+      : [["V", x => x.w, 1], ["D", x => x.l], ["PJ", pj], ["Dif.", x => sg(x.dif)], ["PF", x => x.pf, 0, "pf"], ["PC", x => x.pc, 0, "pc"], ["Casa", x => x.home, 0, "home"], ["Fuera", x => x.away, 0, "away"], ["Últ. 10", x => x.l10, 0, "l10"], ["Últ. 5", x => x.f5 ? formHtml(x.f5.slice(0, 5)) : "", 0, "f5", 1]]).filter(k => !k[3] || has(k[3]));
     return s.groups.map(g => {
-      let head, rows;
-      if (c === "nba") {
-        head = `<tr><th class="l" colspan="2" style="min-width:150px">${esc(g.name)}</th><th>V</th><th>D</th><th class="hide-sm">%</th><th>Dif.</th><th class="hide-sm">Racha</th></tr>`;
-        rows = g.rows.map((r, i) => `<tr ${isMyTeam(r.team) ? `class="mine" role="button" tabindex="0" data-team-page="${myOf(r.team)}"` : ""}><td class="pos" style="--z:${zoneColor(0, 0, i)}">${i + 1}</td><td class="l nm0"><div class="who">${crest(r.team, 22)}<span>${esc(tshort(r.team))}</span></div></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num hide-sm">${esc(r.pct)}</td><td class="num">${esc(r.gb)}</td><td class="hide-sm">${esc(r.streak)}</td></tr>`).join("");
-      } else if (s.kind === "futbol") {
-        head = `<tr><th class="l" colspan="2" style="min-width:150px">${esc(g.name || "Equipo")}</th><th>PJ</th><th class="hide-sm">G</th><th class="hide-sm">E</th><th class="hide-sm">P</th><th>DG</th><th>Pts</th></tr>`;
-        rows = g.rows.map((r, i) => `<tr ${isMyTeam(r.team) ? `class="mine" role="button" tabindex="0" data-team-page="${myOf(r.team)}"` : ""}><td class="pos" style="--z:${zoneColor(r.pos, r.note, i)}">${r.pos}</td><td class="l nm0"><div class="who">${crest(r.team, 22)}<span>${esc(tshort(r.team))}</span></div></td><td class="num">${r.pj}</td><td class="num hide-sm">${r.g}</td><td class="num hide-sm">${r.e}</td><td class="num hide-sm">${r.p}</td><td class="num">${r.dg > 0 ? "+" : ""}${r.dg}</td><td class="num strong">${r.pts}</td></tr>`).join("");
-      } else {
-        head = `<tr><th class="l" colspan="2" style="min-width:150px">${esc(g.name || "Equipo")}</th><th>V</th><th>D</th><th>Dif.</th></tr>`;
-        rows = g.rows.map((r, i) => { const dif = String(r.dif); return `<tr ${isMyTeam(r.team) ? `class="mine" role="button" tabindex="0" data-team-page="${myOf(r.team)}"` : ""}><td class="pos" style="--z:${zoneColor(r.pos, null, i)}">${r.pos}</td><td class="l nm0"><div class="who">${crest(r.team, 22)}<span>${esc(tshort(r.team))}</span></div></td><td class="num strong">${r.w}</td><td class="num">${r.l}</td><td class="num">${esc(/^[+-]/.test(dif) ? dif : (r.dif > 0 ? "+" + dif : dif))}</td></tr>`; }).join("");
-      }
-      return `<div class="group" style="margin-top:10px"><div class="tblwrap"><table class="tbl">${head}${rows}</table></div></div>`;
-    }).join("");
+      const rows = g.rows.map((x, i) => { const pos = x.pos || i + 1; return `<tr ${isMyTeam(x.team) ? `class="mine" role="button" tabindex="0" data-team-page="${myOf(x.team)}"` : ""}><td class="tm" style="--z:${zoneColor(pos, x.note, i)}"><div class="who"><span class="jn ps">${pos}</span>${crest(x.team, 22)}<span>${esc(tshort(x.team))}</span></div></td>${cols.map(k => `<td class="num${k[2] ? " key" : ""}">${k[4] ? k[1](x) : esc(k[1](x))}</td>`).join("")}</tr>`; }).join("");
+      return `<div class="group" style="margin-top:10px"><div class="tblwrap"><table class="tbl full${cols.length > 8 ? " wide" : ""}"><thead><tr><th class="tm">${esc(g.name || "Equipo")}</th>${cols.map(k => `<th>${k[0]}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    }).join("") + `<div class="foot tblhint" hidden>Desliza la tabla a la izquierda para ver todas las columnas.</div>`;
   }
   function legend(c) {
     const s = D.standings[c]; if (!s) return "";
@@ -796,12 +815,16 @@ button.kpi:active { background: var(--fill); }
       || (s.kind === "futbol" ? [["green", "Champions"], ["orange", "Otras competiciones europeas"], ["red", "Descenso"]] : []);
     return L.length ? `<div class="legend">${L.map(l => `<span><i style="background:var(--${l[0]})"></i>${esc(l[1])}</span>`).join("")}</div>` : "";
   }
-  function pageComp(c) {
-    const mine = D.list.filter(m => m.comp === c && m.status !== "post" && m._d.getTime() + LIVE_MS[sport(m)] > Date.now()).slice(0, 3);
+  function pageComp(c, seg) {
+    const all = D.list.filter(m => m.comp === c);
+    const next = all.filter(m => m.status !== "post" && m._d.getTime() + LIVE_MS[sport(m)] > Date.now());
+    const past = all.filter(m => m.status === "post" && m.hs != null).reverse();
     const hero = `<div class="comp-hero" style="--t1:${COMP_META[c] ? COMP_META[c].c : "#8e8e93"}"><div class="wrap in">${compIcon(c, true)}<div><h1>${esc(compName(c))}</h1><div class="sub">${esc(compSummary(c))}</div></div></div></div>`;
-    return { title: COMP_SHORT[c] || compName(c), bar: mix(COMP_META[c] ? COMP_META[c].c : "#8e8e93", "#000000", .15), hero, html: `
-      ${mine.length ? `<div class="sec">Tus próximos partidos</div><div class="stack">${mine.map(m => gameCard(m)).join("")}</div><div class="sec">Clasificación</div>` : ""}
-      ${standingsTable(c)}${legend(c)}` };
+    const on = seg === "partidos" ? "partidos" : "tabla";
+    const segc = all.length ? `<div class="segc" role="group" aria-label="Ver" style="margin-top:6px">${[["tabla", "Clasificación"], ["partidos", "Tus partidos"]].map(([k, l]) => `<button id="cseg-${k}" data-cseg="${k}" aria-pressed="${k === on}">${l}</button>`).join("")}</div>` : "";
+    const stack = a => `<div class="stack">${a.map(m => gameCard(m)).join("")}</div>`;
+    return { title: COMP_SHORT[c] || compName(c), bar: mix(COMP_META[c] ? COMP_META[c].c : "#8e8e93", "#000000", .15), hero, html: segc + (on === "tabla" ? standingsTable(c) + legend(c)
+      : (next.length ? `<div class="sec">Próximos</div>${stack(next)}` : "") + (past.length ? `<div class="sec">Resultados</div>${stack(past)}` : "")) };
   }
   const leadEs = s => String(s).replace(/\bPPG\b/, "pts").replace(/\bRPG\b/, "reb").replace(/\bAPG\b/, "ast");
   const infoEs = s => String(s || "").replace(/(\d+)' ?(\d+)"/, (_, f, i) => ((+f * 12 + +i) * .0254).toFixed(2).replace(".", ",") + " m");
@@ -873,15 +896,19 @@ button.kpi:active { background: var(--fill); }
   }
   function paintPush(anim) {
     const top = pushStack[pushStack.length - 1], prev = pushStack[pushStack.length - 2];
-    const pg = top.kind === "team" ? pageTeam(top.id) : pageComp(top.id);
+    const pg = top.kind === "team" ? pageTeam(top.id) : pageComp(top.id, top.seg);
     top.title = pg.title; top.bar = pg.bar;
     const el = $("#push");
     const wide = `<div class="wrap content${pg.hero ? " lifted" : ""}${pg.accent ? " team-accent" : ""}" style="${pg.accent ? `--t1:${tcPart(pg.accent[0], 0)};--t1d:${tcPart(pg.accent[0], 1)}` : ""}">${pg.html}</div>`;
     el.innerHTML = `<div class="pbar-top${pg.hero ? " clear" : ""}" id="pushBar"><div class="wrap"><button class="navbtn" id="pushBack" aria-label="Atrás">${IC.back}<span style="font-size:17px;margin-left:4px">${esc(prev ? prev.title : TITLES[state.tab])}</span></button><div class="t">${esc(pg.title)}</div><span></span></div></div><div class="${anim ? "page-anim" + (anim === "left" ? " from-left" : "") : ""}">${pg.hero || ""}${wide}</div>`;
     el.onscroll = () => { const bar = $("#pushBar"); if (bar && pg.hero) { const on = el.scrollTop < 150; if (bar.classList.contains("clear") !== on) { bar.classList.toggle("clear", on); setBar(); } } };
-    el.scrollTop = top.scroll || 0; el.onscroll();
+    el.scrollTop = top.scroll || 0; el.onscroll(); hintTables(el);
     setBar();
   }
+  // avisa solo si la tabla no cabe, y da sombra a la columna fija al deslizar
+  function hintTables(el) { const over = [...el.querySelectorAll(".tblwrap")].some(w => w.querySelector(".full") && w.scrollWidth > w.clientWidth + 1); el.querySelectorAll(".tblhint").forEach(h => { h.hidden = !over; }); }
+  document.addEventListener("scroll", e => { const w = e.target; if (w.classList && w.classList.contains("tblwrap")) w.classList.toggle("moved", w.scrollLeft > 2); }, { capture: true, passive: true });
+  window.addEventListener("resize", () => hintTables($("#push")));
   const tcPart = (hex, i) => tcVars(hex).split(";")[i].split(":")[1];
   function openPush(kind, id) {
     const el = $("#push"), cur = pushStack[pushStack.length - 1], prev = pushStack[pushStack.length - 2];
@@ -1211,6 +1238,7 @@ button.kpi:active { background: var(--fill); }
     if ((el = q("[data-team-page]"))) { openPush("team", el.dataset.teamPage); return; }
     if ((el = q("#pushBack"))) { back(); return; }
     if ((el = q("[data-psrc]"))) { state.playersSrc = el.dataset.psrc; store.set("psrc", state.playersSrc); rerenderPush(); return; }
+    if ((el = q("[data-cseg]"))) { const top = pushStack[pushStack.length - 1]; if (top && top.seg !== el.dataset.cseg) { top.seg = el.dataset.cseg; rerenderPush(); haptic(); } return; }
     if ((el = q("[data-more]"))) { state.showAll[el.dataset.more] = !state.showAll[el.dataset.more]; rerenderPush(); return; }
   });
   function openSettingsRefresh() { const st = $("#sheetBody").scrollTop; openSettings(true); $("#sheetBody").scrollTop = st; }
@@ -1251,6 +1279,7 @@ button.kpi:active { background: var(--fill); }
     const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y; g.dx = dx;
     if (!g.dir && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) g.dir = Math.abs(dx) > Math.abs(dy) * 1.3 ? "h" : "v";
     if (g.dir === "h" && !g.blockH) {
+      if (e.cancelable) e.preventDefault();
       const w = pages.firstElementChild, i = TABS.indexOf(state.tab), end = dx < 0 ? i === TABS.length - 1 : i === 0;
       if (w) { w.style.transition = "none"; w.style.animation = "none"; w.style.transform = `translateX(${dx * (end ? .12 : .35)}px)`; w.style.opacity = end ? "" : String(1 - Math.min(.4, Math.abs(dx) / 600)); }
     }
@@ -1300,7 +1329,7 @@ button.kpi:active { background: var(--fill); }
         if (e && e.cancelable) e.preventDefault();
         const y = Math.max(0, d.dy);
         sh.classList.add("dragging"); sc.classList.add("dragging"); sh.style.transform = `translateY(${y}px)`; sc.style.opacity = String(Math.max(0, 1 - y / 500));
-      } else if (d.dir === "h") { const sb = $("#segBody"); if (sb) { sb.style.transition = "none"; sb.style.transform = `translateX(${d.dx * .3}px)`; } }
+      } else if (d.dir === "h") { if (e && e.cancelable) e.preventDefault(); const sb = $("#segBody"); if (sb) { sb.style.transition = "none"; sb.style.transform = `translateX(${d.dx * .3}px)`; } }
     };
     const end = cancel => {
       const s = d; d = null; if (!s) return;
