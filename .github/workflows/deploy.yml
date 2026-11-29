@@ -1,0 +1,58 @@
+name: Datos y despliegue
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "42 6,22 * * *"   # 7:42 y 23:42 en Madrid (horario de invierno)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Caché de descargas y escudos
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache
+            logos
+          key: palco-${{ github.run_id }}
+          restore-keys: palco-
+      - run: pip install beautifulsoup4 pillow
+      - name: Generar datos
+        run: python build.py --out .
+      - name: Comprobar datos
+        run: python -c "import json,sys; n=len(json.load(open('data.json'))['matches']); print('partidos', n); sys.exit(0 if n > 50 else 1)"
+      - name: Preparar sitio
+        run: |
+          mkdir -p _site/details _site/icons
+          cp index.html sw.js manifest.webmanifest data.json logos.json tv_overrides.json _site/
+          cp details/*.json _site/details/
+          cp icons/* _site/icons/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,8 @@
+.cache/
+logos/
+_site/
+data.json
+logos.json
+details/
+__pycache__/
+.DS_Store
