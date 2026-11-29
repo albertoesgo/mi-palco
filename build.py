@@ -12,7 +12,7 @@ Needs network access to: site.api.espn.com, a.espncdn.com, api-live.euroleague.n
 media-cdn.incrowdsports.com, acb.com
 Usage: python3 build.py [--out DIR]
 """
-import json, math, os, re, sys, time, io, hashlib
+import json, math, os, re, sys, time, io, hashlib, unicodedata
 import urllib.request, urllib.parse
 from datetime import datetime, timezone, timedelta
 from concurrent.futures import ThreadPoolExecutor
@@ -191,7 +191,8 @@ def espn_simple(e, prefix):
         if isinstance(s, dict): s = s.get("value")
         try: return int(float(s))
         except: return None
-    link = next((l["href"] for l in e.get("links", []) if "summary" in l.get("rel", []) or "gamecast" in l.get("rel", [])), None)
+    # ficha en español (ESPN Deportes)
+    link = f"https://espndeportes.espn.com/basquetbol/nba/juego/_/juegoId/{e['id']}" if prefix == "nba" else f"https://espndeportes.espn.com/futbol/partido/_/juegoId/{e['id']}"
     return {"id": e["id"], "date": e["date"], "home": tk(hc), "away": tk(ac), "hs": sc(hc), "as": sc(ac),
             "status": espn_status(c), "neutral": c.get("neutralSite", False),
             "venue": (c.get("venue") or {}).get("fullName"), "link": link,
@@ -343,11 +344,28 @@ def build_nba():
     PLAYERS["phi"] = {"cols": ["Destacado"], "rows": pl, "source": "ESPN"}
     return elo
 
+def slugify(s):
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+def el_link(m, season):
+    """Ficha del partido en la web de la Euroliga (id E2026_145 -> .../E2026/145/)."""
+    code = str(m["id"]).split("_")[-1]
+    if not code.isdigit(): return "https://www.euroleaguebasketball.net/en/euroleague/game-center/"
+    return (f"https://www.euroleaguebasketball.net/en/euroleague/game-center/{season}-{(season + 1) % 100:02d}/"
+            f"{slugify(TEAMS[m['home']]['name'])}-{slugify(TEAMS[m['away']]['name'])}/E{season}/{code}/")
+
+def tv_item(t, comp, g):
+    # League Pass: la jornada de ese día (fecha de EE. UU.), no la página de compra
+    if t == "leaguepass" and g.get("date"):
+        return {**TV[t], "url": f"https://www.nba.com/games?date={(parse_dt(g['date']) - timedelta(hours=5)).date().isoformat()}"}
+    return TV[t]
+
 def tv_for(comp, g, acb_channels=None):
     key = f'{comp}:{g.get("id")}'
     if key in TV_OVERRIDES:
         o = TV_OVERRIDES[key]
-        return {"list": [TV[t] for t in o["tv"]], "note": o.get("note", ""), "confirmed": True}
+        return {"list": [tv_item(t, comp, g) for t in o["tv"]], "note": o.get("note", ""), "confirmed": True}
     if comp == "acb" and acb_channels:
         lst, seen = [], set()
         for ch in acb_channels:
@@ -360,7 +378,7 @@ def tv_for(comp, g, acb_channels=None):
         return {"list": lst, "note": "Canales publicados por la ACB" + (" · DAZN también en Orange y Vodafone" if any(c["name"] in ("Orange", "Vodafone TV") for c in acb_channels) else ""), "confirmed": True}
     d = DEFAULT_TV.get(comp)
     if not d: return {"list": [], "note": "", "confirmed": False}
-    return {"list": [TV[t] for t in d["tv"]], "note": d["note"], "confirmed": d["confirmed"]}
+    return {"list": [tv_item(t, comp, g) for t in d["tv"]], "note": d["note"], "confirmed": d["confirmed"]}
 
 # ================================================================ Football
 FOOT_LEAGUES = {"esp.1": 1585, "eng.1": 1610, "ita.1": 1560, "ger.1": 1560, "fra.1": 1520, "por.1": 1480, "ned.1": 1470,
@@ -463,7 +481,7 @@ def build_el():
     for m in allg:
         if m["season"] != cur or "el:MAD" not in (m["home"], m["away"]): continue
         mm = {**m, "comp": "el", "my": "rmb",
-              "link": "https://www.euroleaguebasketball.net/euroleague/game-center/"}
+              "link": el_link(m, cur)}
         if m["status"] == "pre":
             p = elo.exp(m["home"], m["away"], m["neutral"])
             mm["prob"] = {"h": round(p, 3), "a": round(1 - p, 3)}

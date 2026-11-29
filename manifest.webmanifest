@@ -3,6 +3,7 @@
   "short_name": "Mi Palco",
   "description": "Tus partidos, dónde verlos, fichas, probabilidades y competiciones.",
   "lang": "es",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -13,5 +14,10 @@
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Partidos", "url": "./#partidos", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Equipos", "url": "./#equipos", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Competiciones", "url": "./#competiciones", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

@@ -43,6 +43,7 @@ jobs:
           cp index.html sw.js manifest.webmanifest data.json logos.json tv_overrides.json _site/
           cp details/*.json _site/details/
           cp icons/* _site/icons/
+          sed -i "s/__BUILD__/${GITHUB_SHA::8}/" _site/sw.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
