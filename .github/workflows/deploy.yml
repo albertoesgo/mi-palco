@@ -39,9 +39,11 @@ jobs:
         run: python -c "import json,sys; n=len(json.load(open('data.json'))['matches']); print('partidos', n); sys.exit(0 if n > 50 else 1)"
       - name: Preparar sitio
         run: |
-          mkdir -p _site/details _site/icons
+          mkdir -p _site/details _site/icons _site/matches _site/players
           cp index.html sw.js manifest.webmanifest data.json logos.json tv_overrides.json _site/
           cp details/*.json _site/details/
+          cp matches/*.json _site/matches/
+          cp players/*.json _site/players/
           cp icons/* _site/icons/
           sed -i "s/__BUILD__/${GITHUB_SHA::8}/" _site/sw.js
       - uses: actions/upload-pages-artifact@v3
