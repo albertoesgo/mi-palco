@@ -94,6 +94,7 @@ COMP = {
 }
 DEFAULT_TV = {
     "ucl": {"tv": ["movistar"], "note": "Movistar Plus+ · Liga de Campeones (dial 50)", "confirmed": True},
+    "uel": {"tv": ["movistar"], "note": "Movistar Plus+ tiene las competiciones europeas de la UEFA", "confirmed": True},
     "el": {"tv": ["movistar"], "note": "Movistar Plus+ tiene la Euroliga en exclusiva", "confirmed": True},
     "laliga": {"tv": ["movistar", "dazn"], "note": "Movistar Plus+ o DAZN: se asigna cada jornada, unos 7-10 días antes", "confirmed": False},
     "nba": {"tv": ["leaguepass", "prime"], "note": "Todos los partidos en NBA League Pass (también como canal de Prime Video). Prime Video y DAZN emiten una selección", "confirmed": False},
@@ -155,6 +156,21 @@ HISTORY = {}   # comp -> list of all results (for h2h/form)
 ACB_SLUGS = {}  # club id -> acb.com slug
 EL_PS = {}      # EuroLeague per-game player stats feed
 DETAILS = {}    # comp -> {match id -> detail}
+ALL = {}        # comp -> {match id -> compact match} (every team, current season)
+SY = NOW.year if NOW.month >= 7 else NOW.year - 1          # current season start year
+SEASON_START = f"{SY}-07-01"
+SEASON_END_M = (SY + 1, 6)
+
+def add_all(comp, m, prob=None, tv=None, rnd=None):
+    if m["date"] < SEASON_START or not m.get("home") or not m.get("away"): return
+    r = {"id": str(m["id"]), "date": m["date"], "home": m["home"], "away": m["away"], "status": m["status"]}
+    if m["status"] != "pre" and m.get("hs") is not None: r["hs"], r["as"] = m["hs"], m["as"]
+    if prob and m["status"] == "pre": r["prob"] = prob
+    if tv: r["tv"] = tv
+    if rnd or m.get("round"): r["round"] = rnd or m.get("round")
+    if m.get("link") and comp not in ESPN_OF: r["link"] = m["link"]
+    if m.get("venue") and comp != "nba": r["venue"] = m["venue"]
+    ALL.setdefault(comp, {})[r["id"]] = r
 
 def result_char(my_score, opp_score):
     return "V" if my_score > opp_score else "D" if my_score < opp_score else "E"
@@ -167,8 +183,9 @@ def espn_events(sport, league, mrange, ttl_old=30 * 86400):
     urls = []
     for ym in months(*mrange):
         y, m = int(ym[:4]), int(ym[4:])
-        recent = (NOW.year * 12 + NOW.month) - (y * 12 + m) <= 1
-        urls.append((f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard?dates={ym}&limit=1000", 3 * 3600 if recent else ttl_old))
+        diff = (NOW.year * 12 + NOW.month) - (y * 12 + m)
+        ttl = 3 * 3600 if -1 <= diff <= 1 else 86400 if diff < -1 else ttl_old
+        urls.append((f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard?dates={ym}&limit=1000", ttl))
     res = pmap(lambda u: fetch(u[0], u[1]), urls)
     evs, seen = [], set()
     for d in res:
@@ -228,7 +245,27 @@ def build_extra():
     # EuroCup: compute group tables from games
     y = NOW.year if NOW.month >= 8 else NOW.year - 1
     d = fetch(f"https://api-live.euroleague.net/v2/competitions/U/seasons/U{y}/games")
+    prev = fetch(f"https://api-live.euroleague.net/v2/competitions/U/seasons/U{y - 1}/games", 120 * 86400)
+    ec_elo = Elo(k=24, ha=80)
+    for season_d in (prev, d):
+        if not season_d: continue
+        ec_elo.regress(0.3)
+        for g in sorted(season_d["data"], key=lambda g: g["utcDate"]):
+            if g["played"]:
+                ec_elo.update(f"ec:{g['local']['club']['code']}", f"ec:{g['road']['club']['code']}", g["local"]["score"], g["road"]["score"], g["utcDate"])
     if d:
+        for g in d["data"]:
+            hk, ak = f"ec:{g['local']['club']['code']}", f"ec:{g['road']['club']['code']}"
+            for side in ("local", "road"):
+                c = g[side]["club"]
+                team(f"ec:{c['code']}", c["name"], c.get("tvCode"), c.get("abbreviatedName") or c.get("editorialName"), (c.get("images") or {}).get("crest"), force_logo=True)
+            m = {"id": g["identifier"], "date": g["utcDate"], "home": hk, "away": ak, "status": "post" if g["played"] else "pre",
+                 "hs": g["local"]["score"] if g["played"] else None, "as": g["road"]["score"] if g["played"] else None,
+                 "venue": ((g.get("venue") or {}).get("name") or "").title()}
+            prob = None
+            if not g["played"]:
+                p = ec_elo.exp(hk, ak); prob = [round(p, 2), round(1 - p, 2)]
+            add_all("eurocup", m, prob, None, (g.get("roundName") or "").replace("Round ", "Jornada "))
         COMP["eurocup"] = {"name": "EuroCup", "sport": "basket", "extra": True}
         tabs = {}
         for g in d["data"]:
@@ -255,7 +292,7 @@ def build_extra():
 # ================================================================ NBA
 def build_nba():
     print("NBA…")
-    evs = espn_events("basketball", "nba", ((2025, 10), (NOW.year, NOW.month)))
+    evs = espn_events("basketball", "nba", ((SY - 1, 10), SEASON_END_M))
     elo = Elo(k=20, ha=70)
     seasons_seen = None
     res = []
@@ -269,6 +306,19 @@ def build_nba():
         elo.update(m["home"], m["away"], m["hs"], m["as"], m["date"], m["neutral"])
         res.append({**m, "comp": "nba", "season": season})
     HISTORY["nba"] = res
+    last_game = {}
+    for e in evs:
+        m = espn_simple(e, "nba")
+        if m["date"] < SEASON_START: continue
+        prob = None
+        if m["status"] == "pre":
+            gd = parse_dt(m["date"]); adj = {}
+            for side in ("home", "away"):
+                lg = last_game.get(m[side]); adj[side] = -46 if lg and gd - lg < timedelta(hours=30) else 0
+            p = 1 / (1 + 10 ** (-(elo.get(m["home"]) + adj["home"] + elo.ha - elo.get(m["away"]) - adj["away"]) / 400))
+            prob = [round(p, 2), round(1 - p, 2)]
+        for side in ("home", "away"): last_game[m[side]] = parse_dt(m["date"])
+        add_all("nba", m, prob, tv_compact("nba", m))
     # Sixers schedule (this season) + older seasons for h2h
     sched = fetch("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/phi/schedule")
     old = []
@@ -336,7 +386,7 @@ def build_nba():
         inj = {}
     pl = []
     for a in ro.get("athletes", []):
-        pl.append({"name": a["displayName"], "num": a.get("jersey"), "pos": (a.get("position") or {}).get("abbreviation"),
+        pl.append({"id": f'nba:{a["id"]}', "name": a["displayName"], "num": a.get("jersey"), "pos": (a.get("position") or {}).get("abbreviation"),
                    "info": f'{a.get("age","")} años · {a.get("displayHeight","")}', "lead": leaders.get(a["displayName"]),
                    "status": inj.get(a["displayName"])})
     pl.sort(key=lambda p: (0 if p["lead"] else 1, int(p["num"] or 99)))
@@ -362,7 +412,17 @@ def tv_for(comp, g, acb_channels=None):
     if not d: return {"list": [], "note": "", "confirmed": False}
     return {"list": [TV[t] for t in d["tv"]], "note": d["note"], "confirmed": d["confirmed"]}
 
+def tv_compact(comp, g, acb_channels=None):
+    """Only what differs from the competition default: overrides and ACB per-match channels."""
+    key = f'{comp}:{g.get("id")}'
+    if key in TV_OVERRIDES or (comp == "acb" and acb_channels): return tv_for(comp, g, acb_channels)
+    return None
+
 # ================================================================ Football
+LEAGUE_COMP = {"esp.1": "laliga", "uefa.champions": "ucl", "eng.1": "premier", "ita.1": "seriea", "ger.1": "bundesliga",
+               "fra.1": "ligue1", "uefa.europa": "uel", "por.1": "portugal"}
+ESPN_OF = {v: ("soccer", k) for k, v in LEAGUE_COMP.items()}
+ESPN_OF["nba"] = ("basketball", "nba")
 FOOT_LEAGUES = {"esp.1": 1585, "eng.1": 1610, "ita.1": 1560, "ger.1": 1560, "fra.1": 1520, "por.1": 1480, "ned.1": 1470,
                 "bel.1": 1440, "tur.1": 1430, "sco.1": 1400, "aut.1": 1400, "gre.1": 1400, "uefa.champions": None, "uefa.europa": None}
 def build_football():
@@ -371,7 +431,7 @@ def build_football():
     league_of = {}
     all_ev = []
     for lg in FOOT_LEAGUES:
-        evs = espn_events("soccer", lg, (start, (NOW.year, NOW.month)))
+        evs = espn_events("soccer", lg, (start, SEASON_END_M))
         for e in evs:
             m = espn_simple(e, "fut")
             m["league"] = lg
@@ -391,6 +451,13 @@ def build_football():
         elo.update(m["home"], m["away"], m["hs"], m["as"], m["date"], m["neutral"])
         res.append(m)
     HISTORY["fut"] = res
+    for m, season in all_ev:
+        comp = LEAGUE_COMP.get(m["league"])
+        if not comp: continue
+        prob = None
+        if m["status"] == "pre":
+            sp = soccer_probs(elo.exp(m["home"], m["away"], m["neutral"])); prob = [round(sp["h"], 2), round(sp["d"], 2), round(sp["a"], 2)]
+        add_all(comp, m, prob, tv_compact(comp, m))
     # h2h: Real Madrid results from older seasons (LaLiga + UCL)
     old = []
     for lg in ("esp.1", "uefa.champions"):
@@ -425,7 +492,7 @@ def build_football():
         stats = {}
         for cat in ((a.get("statistics") or {}).get("splits") or {}).get("categories", []):
             for s in cat["stats"]: stats[s["name"]] = s.get("value") or 0
-        pl.append({"name": a["displayName"], "num": a.get("jersey"), "pos": (a.get("position") or {}).get("abbreviation"),
+        pl.append({"id": f'fut:esp.1:{a["id"]}', "name": a["displayName"], "num": a.get("jersey"), "pos": (a.get("position") or {}).get("abbreviation"),
                    "s": [int(stats.get("appearances", 0)), int(stats.get("totalGoals", 0)), int(stats.get("goalAssists", 0))],
                    "status": (a.get("injuries") or [{}])[0].get("status") if a.get("injuries") else None})
     posord = {"G": 0, "D": 1, "M": 2, "F": 3}
@@ -459,6 +526,12 @@ def build_el():
                 elo.update(hk, ak, m["hs"], m["as"], m["date"], m["neutral"])
             allg.append(m)
     HISTORY["el"] = [m for m in allg if m["status"] == "post"]
+    for m in allg:
+        if m["season"] != cur: continue
+        prob = None
+        if m["status"] == "pre":
+            p = elo.exp(m["home"], m["away"], m["neutral"]); prob = [round(p, 2), round(1 - p, 2)]
+        add_all("el", m, prob, None, (m.get("round") or "").replace("Round ", "Jornada "))
     MY["rmb"]["keys"]["el"] = "el:MAD"
     for m in allg:
         if m["season"] != cur or "el:MAD" not in (m["home"], m["away"]): continue
@@ -489,7 +562,7 @@ def build_el():
         if "," in nm:
             last, first = [x.strip() for x in nm.split(",", 1)]
             nm = f"{first.title()} {last.title()}"
-        pl.append({"name": nm, "num": None, "pos": None, "s": [round(p["pointsScored"], 1), round(p["totalRebounds"], 1), round(p["assists"], 1), round(p.get("pir", 0), 1)],
+        pl.append({"id": f'el:E:{p["player"]["code"]}', "name": nm, "num": None, "pos": None, "s": [round(p["pointsScored"], 1), round(p["totalRebounds"], 1), round(p["assists"], 1), round(p.get("pir", 0), 1)],
                    "gp": int(p["gamesPlayed"]), "min": round(p["minutesPlayed"], 1)})
     pl.sort(key=lambda p: -p["s"][3])
     PLAYERS["rmb_el"] = {"cols": ["PTS", "REB", "AST", "VAL"], "rows": pl, "source": "Euroliga · por partido"}
@@ -554,6 +627,12 @@ def build_acb():
         if g["status"] == "post" and g["hs"] is not None:
             elo.update(g["home"], g["away"], g["hs"], g["as"], g["date"])
     HISTORY["acb"] = [g for g in games if g["status"] == "post"]
+    for g in games:
+        prob = None
+        if g["status"] == "pre":
+            p = elo.exp(g["home"], g["away"]); prob = [round(p, 2), round(1 - p, 2)]
+        link = (g.get("links") or {}).get("estadisticas") or (g.get("links") or {}).get("previa") or (g.get("links") or {}).get("resumen")
+        add_all("acb", {**g, "link": link}, prob, tv_compact("acb", g, g["channels"]))
     rm = next(k for k in tk if TEAMS[k]["name"] == "Real Madrid")
     un = next(k for k in tk if TEAMS[k]["name"].startswith("Unicaja"))
     MY["rmb"]["keys"]["acb"] = rm; MY["uni"]["keys"]["acb"] = un
@@ -602,7 +681,7 @@ def acb_team_players(k, positions=True):
     pl = []
     for pid, t in best.items():
         n = max(1, t.get("numGames", 0)); p = t["_p"]
-        pl.append({"name": p.get("nickname") or f'{p.get("firstName","")} {p.get("lastName","")}', "num": p.get("shirtNumber"), "pos": p.get("gameRole"),
+        pl.append({"id": f"acb:{pid}", "name": p.get("nickname") or f'{p.get("firstName","")} {p.get("lastName","")}', "num": p.get("shirtNumber"), "pos": p.get("gameRole"),
                    "s": [round(t.get("points", 0) / n, 1), round(t.get("rebounds", 0) / n, 1), round(t.get("assists", 0) / n, 1), round(t.get("rating", 0) / n, 1)],
                    "gp": t.get("numGames", 0)})
     if positions:
@@ -616,6 +695,63 @@ def acb_team_players(k, positions=True):
             print("  plantilla", e)
     pl.sort(key=lambda p: -p["s"][3])
     return pl
+
+# ================================================================ player stat tables (all teams)
+def acb_players_full():
+    out = {}
+    for club, slug in sorted(ACB_SLUGS.items()):
+        tk = f"acb:{club}"
+        if tk not in TEAMS: continue
+        raw2 = rsc(fetch(f"https://acb.com/es/liga/equipos/{slug}/estadisticas", 6 * 3600) or "")
+        best = {}
+        for o in decode_objs(raw2, '{"player":{"id":'):
+            if "totals" not in o: continue
+            pid = o["player"]["id"]; t = o["totals"]
+            if pid in best and best[pid]["t"].get("numGames", 0) >= t.get("numGames", 0): continue
+            best[pid] = {"t": t, "p": o["player"]}
+        for pid, x in best.items():
+            t, p = x["t"], x["p"]
+            g = lambda k: t.get(k) or 0
+            out[str(pid)] = {"id": f"acb:{pid}", "name": p.get("nickname") or f'{p.get("firstName","")} {p.get("lastName","")}'.strip(),
+                             "num": p.get("shirtNumber"), "pos": p.get("gameRole"), "team": tk, "photo": p.get("headshotImageUrl"),
+                             "gp": g("numGames"), "gs": g("starter"), "sec": g("timePlayed"), "pts": g("points"),
+                             "fg2": [g("twoPointersMade"), g("twoPointersAttempted")], "fg3": [g("threePointersMade"), g("threePointersAttempted")],
+                             "ft": [g("freeThrowsMade"), g("freeThrowsAttempted")], "reb": g("rebounds"), "oreb": g("offensiveRebounds"),
+                             "dreb": g("defensiveRebounds"), "ast": g("assists"), "stl": g("steals"), "tov": g("turnovers"), "blk": g("blocks"),
+                             "pf": g("personalFouls"), "fd": g("foulsReceived"), "val": g("rating"), "pm": g("plusMinus")}
+    return out
+
+def el_players_full(code):
+    y = NOW.year if NOW.month >= 8 else NOW.year - 1
+    base = f"https://feeds.incrowdsports.com/provider/euroleague-feeds/v3/competitions/{code}/statistics/players"
+    trad = fetch(f"{base}/traditional?seasonMode=Single&seasonCode={code}{y}&statisticMode=accumulated&limit=600") or {}
+    adv = fetch(f"{base}/advanced?seasonMode=Single&seasonCode={code}{y}&statisticMode=perGame&limit=600") or {}
+    advm = {p["player"]["code"]: p for p in adv.get("players", [])}
+    pref = "el" if code == "E" else "ec"
+    out = {}
+    for p in trad.get("players", []):
+        pl = p["player"]; a = advm.get(pl["code"], {})
+        out[pl["code"]] = {"id": f"el:{code}:{pl['code']}", "name": el_name(pl["name"]), "team": f'{pref}:{pl["team"]["code"]}', "age": pl.get("age"),
+                           "gp": p.get("gamesPlayed"), "gs": p.get("gamesStarted"), "min": p.get("minutesPlayed"), "pts": p.get("pointsScored"),
+                           "fg2": [p.get("twoPointersMade"), p.get("twoPointersAttempted")], "fg3": [p.get("threePointersMade"), p.get("threePointersAttempted")],
+                           "ft": [p.get("freeThrowsMade"), p.get("freeThrowsAttempted")], "reb": p.get("totalRebounds"), "oreb": p.get("offensiveRebounds"),
+                           "dreb": p.get("defensiveRebounds"), "ast": p.get("assists"), "stl": p.get("steals"), "tov": p.get("turnovers"), "blk": p.get("blocks"),
+                           "pf": p.get("foulsCommited"), "fd": p.get("foulsDrawn"), "pir": p.get("pir"),
+                           "adv": {k: a.get(k) for k in ("trueShootingPercentage", "effectiveFieldGoalPercentage", "offensiveReboundsPercentage", "defensiveReboundsPercentage",
+                                                         "reboundsPercentage", "assistsToTurnoversRatio", "assistsRatio", "turnoversRatio", "threePointAttemptsRatio",
+                                                         "freeThrowsRate", "possesions") if a.get(k) is not None}}
+    return out
+
+def build_players():
+    print("Jugadores…")
+    os.makedirs(os.path.join(OUT, "players"), exist_ok=True)
+    for name, fn in (("acb", acb_players_full), ("el", lambda: el_players_full("E")), ("eurocup", lambda: el_players_full("U"))):
+        try:
+            data = fn()
+            json.dump(data, open(os.path.join(OUT, "players", f"{name}.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+            print("  ", name, len(data))
+        except Exception as e:
+            print("  ! jugadores", name, e)
 
 # ================================================================ h2h + form
 def norm_name(k):
@@ -699,7 +835,7 @@ def soccer_roster(r, events):
     for p in r.get("roster", []):
         a = p["athlete"]; pid = a.get("id")
         ev = [e for e in events if pid in e.get("pids", [])]
-        item = {"name": a.get("displayName"), "short": a.get("shortName") or short_person(a.get("displayName")), "n": p.get("jersey"),
+        item = {"id": pid, "name": a.get("displayName"), "short": a.get("shortName") or short_person(a.get("displayName")), "n": p.get("jersey"),
                 "pos": (p.get("position") or {}).get("abbreviation"), "fp": int(p.get("formationPlace") or 0),
                 "ev": [{"t": e["t"], "m": e["m"], **({"r": e["roles"][pid]} if e.get("roles", {}).get(pid) else {})} for e in ev]}
         (starters if p.get("starter") else subs).append(item)
@@ -749,7 +885,8 @@ def soccer_team_stats(s, hid):
     return out
 
 def espn_summary(sport, lg, eid, final):
-    return fetch(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{lg}/summary?event={eid}", 365 * 86400 if final else 3 * 3600)
+    # a finished match gets its own cache entry, so a copy saved before kick-off is never reused
+    return fetch(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{lg}/summary?event={eid}" + ("&final=1" if final else ""), 365 * 86400 if final else 3 * 3600)
 
 def soccer_detail(m):
     lg = ESPN_LG[m["comp"]]
@@ -803,7 +940,7 @@ def nba_detail(m):
                 v = a.get("stats") or []
                 if not v or a.get("didNotPlay"): continue
                 g = lambda k: v[ix[k]] if k in ix and ix[k] < len(v) else ""
-                rows.append({"name": a["athlete"]["displayName"], "n": a["athlete"].get("jersey"), "st": bool(a.get("starter")),
+                rows.append({"id": f'nba:{a["athlete"]["id"]}', "name": a["athlete"]["displayName"], "n": a["athlete"].get("jersey"), "st": bool(a.get("starter")),
                              "s": [g("minutes"), g("points"), g("rebounds"), g("assists"), g("plusMinus")]})
             rows.sort(key=lambda r: (not r["st"], -int(r["s"][1] or 0)))
             d["players"][side] = rows
@@ -830,7 +967,7 @@ def nba_detail(m):
             rows = []
             for l in t.get("leaders", []):
                 for ld in l.get("leaders", [])[:1]:
-                    rows.append({"name": ld["athlete"]["displayName"], "n": ld["athlete"].get("jersey"),
+                    rows.append({"id": f'nba:{ld["athlete"]["id"]}', "name": ld["athlete"]["displayName"], "n": ld["athlete"].get("jersey"),
                                  "lead": f'{ld["displayValue"]} {({"pointsPerGame": "puntos", "assistsPerGame": "asistencias", "reboundsPerGame": "rebotes"}).get(l["name"], l["name"])}'})
             d["players"][side] = rows
         inj = {}
@@ -839,6 +976,11 @@ def nba_detail(m):
             inj[side] = [{"name": i["athlete"]["displayName"], "status": {"Out": "Baja", "Day-To-Day": "Duda", "Questionable": "Duda", "Doubtful": "Duda"}.get(i.get("status"), i.get("status"))} for i in t.get("injuries", [])]
         d["injuries"] = inj; d["plabel"] = "Líderes de la temporada"
     return d
+
+def pm(v):
+    try: v = int(round(float(v)))
+    except (TypeError, ValueError): return ""
+    return f"+{v}" if v > 0 else str(v)
 
 def el_name(n):
     if n and "," in n:
@@ -859,13 +1001,13 @@ def el_detail(m):
                 st = p.get("stats") or {}
                 if not st.get("timePlayed"): continue
                 mins = int(st["timePlayed"] // 60)
-                rows.append({"name": el_name(p["player"]["person"]["name"]), "n": st.get("dorsal"), "st": bool(st.get("startFive")),
-                             "s": [f"{mins}", int(st.get("points", 0)), int(st.get("totalRebounds", 0)), int(st.get("assistances", 0)), int(st.get("valuation", 0))]})
+                rows.append({"id": f'el:E:{p["player"]["person"]["code"]}', "name": el_name(p["player"]["person"]["name"]), "n": st.get("dorsal"), "st": bool(st.get("startFive")),
+                             "s": [f"{mins}", int(st.get("points", 0)), int(st.get("totalRebounds", 0)), int(st.get("assistances", 0)), int(st.get("valuation", 0)), pm(st.get("plusMinus"))]})
             rows.sort(key=lambda r: (not r["st"], -r["s"][1]))
             d["players"][side] = rows
             t = (s.get(key) or {}).get("total") or {}
             tot[side] = t
-        d["cols"] = ["MIN", "PTS", "REB", "AST", "VAL"]; d["plabel"] = "Estadísticas del partido"
+        d["cols"] = ["MIN", "PTS", "REB", "AST", "VAL", "+/-"]; d["plabel"] = "Estadísticas del partido"
         def pct(t, mk, ak): return round(100 * t.get(mk, 0) / t[ak]) if t.get(ak) else None
         if tot.get("h") and tot.get("a"):
             for label, f in (("% tiros de 2", lambda t: pct(t, "fieldGoalsMade2", "fieldGoalsAttempted2")), ("% triples", lambda t: pct(t, "fieldGoalsMade3", "fieldGoalsAttempted3")),
@@ -881,7 +1023,7 @@ def el_detail(m):
             code = tk.split(":")[1]
             rows = [p for p in EL_PS.get("players", []) if p["player"]["team"]["code"] == code]
             rows.sort(key=lambda p: -p.get("pir", 0))
-            d["players"][side] = [{"name": el_name(p["player"]["name"]), "s": [round(p["pointsScored"], 1), round(p["totalRebounds"], 1), round(p["assists"], 1), round(p.get("pir", 0), 1)]} for p in rows[:8]]
+            d["players"][side] = [{"id": f'el:E:{p["player"]["code"]}', "name": el_name(p["player"]["name"]), "s": [round(p["pointsScored"], 1), round(p["totalRebounds"], 1), round(p["assists"], 1), round(p.get("pir", 0), 1)]} for p in rows[:8]]
         d["cols"] = ["PTS", "REB", "AST", "VAL"]; d["plabel"] = "Promedios en la Euroliga"
     return d
 
@@ -890,7 +1032,7 @@ def acb_detail(m):
     d = {"kind": "basket", "players": {}, "stats": [], "cols": ["PTS", "REB", "AST", "VAL"], "plabel": "Promedios en la Liga Endesa"}
     for side, tk in (("h", m["home"]), ("a", m["away"])):
         if tk not in _ACB_CACHE: _ACB_CACHE[tk] = acb_team_players(tk, positions=False)
-        d["players"][side] = [{"name": p["name"], "n": p["num"], "s": p["s"]} for p in _ACB_CACHE[tk][:8]]
+        d["players"][side] = [{"id": p.get("id"), "name": p["name"], "n": p["num"], "s": p["s"]} for p in _ACB_CACHE[tk][:8]]
     if m["status"] == "post": d["note"] = "Las estadísticas de este partido están en acb.com."
     return d
 
@@ -916,6 +1058,7 @@ def build_details():
     print("  fichas", {k: len(v) for k, v in DETAILS.items()})
 
 # ================================================================ logos
+EXTRA_USED = set()
 def logos():
     from PIL import Image
     print("Logos…")
@@ -943,6 +1086,7 @@ def logos():
     for s in STANDINGS.values():
         for g in s["groups"]:
             used |= {r["team"] for r in g["rows"]}
+    used |= EXTRA_USED
     pmap(get, [(k, TEAMS[k]) for k in used if k in TEAMS], 8)
     return used
 
@@ -956,7 +1100,8 @@ def crest_colors(path):
     try: im = Image.open(path).convert("RGBA").resize((48, 48))
     except Exception: return None, None
     buckets = {}
-    for r, g, b, a in im.getdata():
+    px = im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata()
+    for r, g, b, a in px:
         if a < 200: continue
         h, sat, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
         if sat < 0.3 or v < 0.18 or v > 0.98: continue
@@ -991,6 +1136,38 @@ def hue_gap(a, b):
     ha, hb = _hsv(a)[0], _hsv(b)[0]
     d = abs(ha - hb); return min(d, 1 - d)
 
+# ================================================================ clubs (followable teams)
+_GENERIC = {"basket", "basketball", "club", "fc", "cb", "bc", "bk", "kk", "de", "the", "sad", "baloncesto", "pallacanestro"}
+def _tokens(name):
+    import unicodedata
+    n = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower().replace("barca", "barcelona")
+    return {t for t in re.findall(r"[a-z]+", n) if t not in _GENERIC and len(t) >= 4}
+
+def build_clubs(teams_out):
+    comps_of = {}
+    for comp, mm in ALL.items():
+        for r in mm.values():
+            for k in (r["home"], r["away"]): comps_of.setdefault(k, set()).add(comp)
+    for comp, st in STANDINGS.items():
+        for g in st["groups"]:
+            for r in g["rows"]: comps_of.setdefault(r["team"], set()).add(comp)
+    clubs = {}
+    acb_keys = [k for k in comps_of if k.startswith("acb:")]
+    for k in comps_of:
+        if k not in teams_out: continue
+        cid = k
+        if k.startswith(("el:", "ec:")):
+            tk = _tokens(TEAMS[k]["name"])
+            match = next((a for a in acb_keys if tk & _tokens(TEAMS[a]["name"])), None)
+            if match: cid = match
+        c = clubs.setdefault(cid, {"name": TEAMS[cid]["name"] if cid in TEAMS else TEAMS[k]["name"],
+                                   "sport": "futbol" if k.startswith("fut:") else "basket", "keys": {}})
+        for comp in sorted(comps_of[k]): c["keys"][comp] = k
+    for cid, c in clubs.items():
+        if cid.startswith("acb:") and ACB_SLUGS.get(cid.split(":")[1]): c["acb"] = ACB_SLUGS[cid.split(":")[1]]
+    print("clubs", len(clubs))
+    return clubs
+
 # ================================================================ main
 def main():
     for fn in (build_nba, build_football, build_el, build_acb, build_extra):
@@ -999,9 +1176,15 @@ def main():
             import traceback; traceback.print_exc()
             print("!! failed", fn.__name__, e, file=sys.stderr)
     enrich()
+    try: build_players()
+    except Exception as e:
+        import traceback; traceback.print_exc()
     try: build_details()
     except Exception as e:
         import traceback; traceback.print_exc()
+    for comp, mm in ALL.items():
+        for r in mm.values():
+            for k in (r["home"], r["away"]): EXTRA_USED.add(k)
     used = logos()
     # Keep: all past results of this season + upcoming within 75 days
     horizon = iso(NOW + timedelta(days=75))
@@ -1035,8 +1218,23 @@ def main():
     for k in used:
         if TEAMS.get(k, {}).get("name") in ("Real Madrid",) and k != "fut:86": TEAMS[k]["tint"], TEAMS[k]["tint2"] = MY_TINTS["fut:86"]
     teams_out = {k: {kk: v for kk, v in TEAMS[k].items() if kk in ("name", "abbr", "short", "logo", "color", "tint", "tint2")} for k in used if k in TEAMS}
-    out = {"generated": iso(NOW), "my": MY, "comps": COMP, "teams": teams_out, "matches": keep,
-           "standings": STANDINGS, "players": PLAYERS}
+    # one calendar file per competition, every team
+    os.makedirs(os.path.join(OUT, "matches"), exist_ok=True)
+    counts = {}
+    for comp, mm in ALL.items():
+        lst = sorted(mm.values(), key=lambda r: r["date"])
+        counts[comp] = len(lst)
+        json.dump(lst, open(os.path.join(OUT, "matches", f"{comp}.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    print("calendarios", counts)
+    clubs = build_clubs(teams_out)
+    tv_defaults = {c: {"list": [TV[t] for t in d["tv"]], "note": d["note"], "confirmed": d["confirmed"]} for c, d in DEFAULT_TV.items()}
+    for c, meta in COMP.items():
+        if c in ESPN_OF: meta["espn"] = "/".join(ESPN_OF[c])
+    COMP.setdefault("el", {})["elcode"] = "E"
+    if "eurocup" in COMP: COMP["eurocup"]["elcode"] = "U"
+    for c in COMP: COMP[c]["n"] = counts.get(c, 0)
+    out = {"generated": iso(NOW), "season": SY, "my": MY, "comps": COMP, "teams": teams_out, "matches": keep,
+           "standings": STANDINGS, "players": PLAYERS, "clubs": clubs, "tvDefaults": tv_defaults}
     json.dump(out, open(os.path.join(OUT, "data.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     # pack every referenced crest into one file (path -> base64 webp, 96px)
     import base64

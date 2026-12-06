@@ -1,5 +1,5 @@
 // Mi Palco service worker: app shell offline, data network-first.
-const VERSION = "mi-palco-v1";
+const VERSION = "mi-palco-v3";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", e => {

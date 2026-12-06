@@ -4,5 +4,7 @@ _site/
 data.json
 logos.json
 details/
+matches/
+players/
 __pycache__/
 .DS_Store
